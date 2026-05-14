@@ -33,6 +33,7 @@ public class SMB2Manager: NSObject, NSSecureCoding, Codable, NSCopying, CustomRe
     fileprivate var _workstation: String
     fileprivate let _user: String
     fileprivate let _password: String
+    fileprivate let _preserveBlankPassword: Bool
     fileprivate let q: DispatchQueue
     fileprivate var _timeout: TimeInterval
 
@@ -99,7 +100,8 @@ public class SMB2Manager: NSObject, NSSecureCoding, Codable, NSCopying, CustomRe
 
         var domain = domain
         var workstation = ""
-        var user = "guest"
+        // Preserve "no credential" semantics instead of implicitly forcing guest login.
+        var user = ""
 
         if var undigestedUser = credential?.user ?? url.user {
             // Extract domain
@@ -125,6 +127,7 @@ public class SMB2Manager: NSObject, NSSecureCoding, Codable, NSCopying, CustomRe
         self._workstation = workstation
         self._user = user
         self._password = credential?.password ?? ""
+        self._preserveBlankPassword = credential != nil
         self._timeout = 60.0
         super.init()
     }
@@ -157,9 +160,10 @@ public class SMB2Manager: NSObject, NSSecureCoding, Codable, NSCopying, CustomRe
         self._domain = aDecoder.decodeObject(of: NSString.self, forKey: CodingKeys.domain.stringValue) as String? ?? ""
         self._workstation =
             aDecoder.decodeObject(of: NSString.self, forKey: CodingKeys.workstation.stringValue) as String? ?? ""
-        self._user = aDecoder.decodeObject(of: NSString.self, forKey: CodingKeys.user.stringValue) as String? ?? "guest"
+        self._user = aDecoder.decodeObject(of: NSString.self, forKey: CodingKeys.user.stringValue) as String? ?? ""
         self._password =
             aDecoder.decodeObject(of: NSString.self, forKey: CodingKeys.password.stringValue) as String? ?? ""
+        self._preserveBlankPassword = aDecoder.decodeBool(forKey: CodingKeys.preserveBlankPassword.stringValue)
         self._timeout = aDecoder.decodeDouble(forKey: CodingKeys.timeout.stringValue)
         super.init()
     }
@@ -170,6 +174,7 @@ public class SMB2Manager: NSObject, NSSecureCoding, Codable, NSCopying, CustomRe
         aCoder.encode(_workstation, forKey: CodingKeys.workstation.stringValue)
         aCoder.encode(_user, forKey: CodingKeys.user.stringValue)
         aCoder.encode(_password, forKey: CodingKeys.password.stringValue)
+        aCoder.encode(_preserveBlankPassword, forKey: CodingKeys.preserveBlankPassword.stringValue)
         aCoder.encode(timeout, forKey: CodingKeys.timeout.stringValue)
     }
 
@@ -179,7 +184,7 @@ public class SMB2Manager: NSObject, NSSecureCoding, Codable, NSCopying, CustomRe
 
     enum CodingKeys: String, CodingKey {
         case url, domain, workstation
-        case user, password, timeout
+        case user, password, preserveBlankPassword, timeout
     }
 
     public required init(from decoder: any Decoder) throws {
@@ -200,6 +205,7 @@ public class SMB2Manager: NSObject, NSSecureCoding, Codable, NSCopying, CustomRe
         self._workstation = try container.decodeIfPresent(String.self, forKey: .workstation) ?? ""
         self._user = try container.decodeIfPresent(String.self, forKey: .user) ?? ""
         self._password = try container.decodeIfPresent(String.self, forKey: .password) ?? ""
+        self._preserveBlankPassword = try container.decodeIfPresent(Bool.self, forKey: .preserveBlankPassword) ?? false
         self._timeout = try container.decodeIfPresent(TimeInterval.self, forKey: .timeout) ?? 60
         super.init()
     }
@@ -211,13 +217,18 @@ public class SMB2Manager: NSObject, NSSecureCoding, Codable, NSCopying, CustomRe
         try container.encode(_workstation, forKey: .workstation)
         try container.encode(_user, forKey: .user)
         try container.encode(_password, forKey: .password)
+        try container.encode(_preserveBlankPassword, forKey: .preserveBlankPassword)
         try container.encode(timeout, forKey: .timeout)
     }
 
     open func copy(with _: NSZone? = nil) -> Any {
         let new = SMB2Manager(
             url: url, domain: _domain,
-            credential: URLCredential(user: _user, password: _password, persistence: .forSession)
+            credential: _preserveBlankPassword
+                ? URLCredential(user: _user, password: _password, persistence: .forSession)
+                : (_user.isEmpty && _password.isEmpty ? nil : URLCredential(
+                    user: _user, password: _password, persistence: .forSession
+                ))
         )!
         new._workstation = _workstation
         new.timeout = timeout
@@ -1430,7 +1441,7 @@ extension SMB2Manager {
         client.domain = _domain
         client.workstation = _workstation
         client.user = _user
-        client.password = _password
+        client.setPassword(_password, preserveEmpty: _preserveBlankPassword)
         client.timeout = _timeout
     }
 

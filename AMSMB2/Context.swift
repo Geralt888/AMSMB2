@@ -104,7 +104,15 @@ extension SMB2Client {
             (context?.pointee.password).map(String.init(cString:)) ?? ""
         }
         set {
-            try? withThreadSafeContext { context in
+            setPassword(newValue)
+        }
+    }
+
+    func setPassword(_ newValue: String, preserveEmpty: Bool = false) {
+        try? withThreadSafeContext { context in
+            if preserveEmpty {
+                smb2_set_password(context, newValue)
+            } else {
                 smb2_set_password(context, newValue != "" ? newValue : nil)
             }
         }
