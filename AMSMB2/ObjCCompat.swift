@@ -2,7 +2,7 @@
 //  ObjCCompat.swift
 //  AMSMB2
 //
-//  Created by Amir Abbas on 4/27/19.
+//  Created by Amir Abbas on 2019/4/27.
 //  Copyright © 2019 Mousavian. Distributed under MIT license.
 //  All rights reserved.
 //
@@ -390,7 +390,7 @@ extension SMB2Manager {
         completionHandler: @Sendable @escaping (_ contents: Data?, _ error: (any Error)?) -> Void
     ) {
         guard offset >= 0 else {
-            let error = POSIXError(.EINVAL, description: "Invalid content offset.")
+            let error = POSIXError(.invalidArgument, description: "Invalid content offset.")
             completionHandler(nil, error)
             return
         }
