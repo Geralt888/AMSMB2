@@ -8,33 +8,32 @@
 //
 
 import XCTest
-#if canImport(Darwin)
-import Darwin
+#if canImport(System)
+import System
 #else
-import Glibc
+import SystemPackage
 #endif
 @testable import AMSMB2
 
 final class CreateOptionsTests: XCTestCase {
     func testO_SYNCAloneEmitsNoIntermediateBuffering() {
-        let opts = SMB2FileHandle.CreateOptions(flags: O_RDONLY | O_SYNC)
+        let opts = SMB2FileHandle.CreateOptions(options: .sync)
         XCTAssertTrue(opts.contains(.noIntermediateBuffering),
                       "O_SYNC on a non-directory open should set .noIntermediateBuffering")
         XCTAssertFalse(opts.contains(.directoryFile))
     }
 
     func testO_DIRECTORYAloneSetsDirectoryFileWithoutBuffering() {
-        let opts = SMB2FileHandle.CreateOptions(flags: O_RDONLY | O_DIRECTORY)
+        let opts = SMB2FileHandle.CreateOptions(options: .directory)
         XCTAssertTrue(opts.contains(.directoryFile))
         XCTAssertFalse(opts.contains(.noIntermediateBuffering))
     }
 
     func testO_SYNCWithO_DIRECTORYSuppressesNoIntermediateBuffering() {
-        // The whole point of this fix: callers may pass O_RDONLY | O_SYNC
-        // and then OR in O_DIRECTORY after a stat result; the resulting
-        // CreateOptions must NOT include .noIntermediateBuffering or
-        // Windows will reject the CREATE.
-        let opts = SMB2FileHandle.CreateOptions(flags: O_RDONLY | O_SYNC | O_DIRECTORY)
+        // 调用方可以先使用同步选项，再根据 stat 结果加入目录选项。
+        // 目录不能携带 FILE_NO_INTERMEDIATE_BUFFERING，否则 Windows 会拒绝 CREATE。
+        let options: FileDescriptor.OpenOptions = [.sync, .directory]
+        let opts = SMB2FileHandle.CreateOptions(options: options)
         XCTAssertTrue(opts.contains(.directoryFile),
                       "O_DIRECTORY should still set .directoryFile")
         XCTAssertFalse(opts.contains(.noIntermediateBuffering),
@@ -42,7 +41,7 @@ final class CreateOptionsTests: XCTestCase {
     }
 
     func testO_SYMLINKSetsOpenReparsePoint() {
-        let opts = SMB2FileHandle.CreateOptions(flags: O_RDONLY | O_SYMLINK)
+        let opts = SMB2FileHandle.CreateOptions(options: .symlink)
         XCTAssertTrue(opts.contains(.openReparsePoint))
         XCTAssertFalse(opts.contains(.directoryFile))
     }
